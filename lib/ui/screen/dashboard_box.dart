@@ -1,3 +1,4 @@
+import 'package:etc/ui/screen/box/exchange_link_box.dart' show ExchangeWebBox;
 import 'package:etc/ui/screen/box/memo_box.dart';
 import 'package:etc/ui/screen/box/money_box.dart';
 import 'package:etc/ui/screen/box/mood_box.dart';
@@ -91,9 +92,15 @@ class DashboardTileFactory {
       ),
       "chagebu": DashboardTile(
         id: "chagebu",
-        title: customNames["chagebu"] ?? "차계부",
+        title: customNames["chagebu"] ?? "차계부db",
         icon: Icons.motorcycle_rounded,
         page: "/car_view",
+      ),
+      "chagebu_local": DashboardTile(
+        id: "chagebu_local",
+        title: customNames["chagebu_local"] ?? "차계부",
+        icon: Icons.motorcycle_rounded,
+        page: "/car_view_local",
       ),
       "money": DashboardTile(
         id: "money",
@@ -106,11 +113,25 @@ class DashboardTileFactory {
         icon: Icons.repeat,
         page: "/item_view",
       ),
+      "timetable": DashboardTile(
+        id: "timetable",
+        title: customNames["timetable"] ?? "시간표",
+        icon: Icons.view_timeline,      // calendar_month schedule alarm  view_timeline
+        page: "/timetable_view",
+      ),
       // "memo": DashboardTile(
       //   id: "memo",
       //   title: customNames["memo"] ?? "메모",
       //   child: MemoBox(userId: userId, date: date),
       // ),
+
+      // dashboard_box.dart 내 tileDefinitions 맵에 추가
+      "exchange": DashboardTile(
+        id: "exchange",
+        title: customNames["exchange"] ?? "환율",
+        child: ExchangeWebBox(userId: userId, date: date), // 생성한 웹뷰 박스 연결
+      ),
+
     };
 
     // 2. 핵심: 사용자가 설정한 순서(enabledTiles)대로 리스트를 재구성합니다.
@@ -167,9 +188,16 @@ class DashboardTileFactory_bak {
 
       DashboardTile(
         id: "chagebu",
-        title: "차계부",
+        title: "차계부db",
         icon: Icons.motorcycle_rounded,
         page: "/car_view",
+      ),
+
+      DashboardTile(
+        id: "chagebu_local",
+        title: "차계부",
+        icon: Icons.motorcycle_rounded,
+        page: "/car_view_local",
       ),
 
       //'/car_view': (context) => const CarEfficiencyView(),

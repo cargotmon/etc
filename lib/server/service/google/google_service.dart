@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:etc/server/control/database_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
@@ -33,6 +34,19 @@ class GoogleDriveService {
       //'https://www.googleapis.com/auth/drive.file',   이앱에서 만든거만 리스트업
     ],
   );
+
+  // google_drive_service.dart 파일 안에 추가
+  Future<GoogleSignInAccount?> signIn() async {
+    try {
+      // 기존에 성공했던 설정을 그대로 사용하여 로그인 시도
+      GoogleSignInAccount? account = await _googleSignIn.signInSilently();
+      account ??= await _googleSignIn.signIn();
+      return account;
+    } catch (e) {
+      debugPrint("🚨 [Auth] 로그인 에러: $e");
+      rethrow;
+    }
+  }
 
   // --- [로그아웃 함수] ---
   // UI 처리는 호출한 곳(Screen)에서 SnackBar를 띄우도록 bool을 반환하게 수정했습니다.
@@ -91,6 +105,9 @@ class GoogleDriveService {
   // --- [2. 복구 함수] ---
   Future<bool> restoreDatabaseFromDrive({String? fileId}) async {
     try {
+      // 파일 커넥션 끊기.
+      await DatabaseHelper.instance.close();
+
       GoogleSignInAccount? account = await _googleSignIn.signInSilently() ?? await _googleSignIn.signIn();
       if (account == null) return false;
 
@@ -116,7 +133,12 @@ class GoogleDriveService {
 
       final List<int> dataStore = [];
       await for (final data in response.stream) { dataStore.addAll(data); }
+
+      // 파일 로컬에 쓰기.
       await localFile.writeAsBytes(dataStore, flush: true);
+
+      //
+      await DatabaseHelper.instance.database;
 
       return true;
     } catch (e) {

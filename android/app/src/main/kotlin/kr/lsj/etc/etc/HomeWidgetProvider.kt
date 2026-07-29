@@ -18,7 +18,7 @@ import kotlin.concurrent.thread
 
 class HomeWidgetProvider : AppWidgetProvider() {
 
-    // 1. 서버에서 데이터를 가져오는 별도 함수
+    // 1. 서버에서 데이터를 가져오는 별도 함수 (주석 유지)
     private fun fetchServerData(context: Context) {
         thread {
             try {
@@ -33,9 +33,8 @@ class HomeWidgetProvider : AppWidgetProvider() {
                 // 오늘 날짜 가져오기
                 val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
 
-                // SharedPreferences에 서버 데이터 저장
-                val prefs =
-                    context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
+                // SharedPreferences에 서버 데이터 저장 (Flutter와 공유하는 이름 사용)
+                val prefs = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
                 prefs.edit().apply {
                     putString("med_time", response)        // 서버에서 온 시간 (예: "14:30")
                     putString("last_update_date", today)   // 오늘 날짜로 갱신
@@ -48,40 +47,33 @@ class HomeWidgetProvider : AppWidgetProvider() {
                 val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
                 onUpdate(context, appWidgetManager, appWidgetIds)
 
-                Log.d("WIDGET_DEBUG", "서버 동기화 완료: $response")
+                Log.d("WIDGET_DEBUG", "✅ 서버 동기화 완료: $response")
             } catch (e: Exception) {
-                Log.e("WIDGET_DEBUG", "서버 연결 실패: ${e.message}")
+                Log.e("WIDGET_DEBUG", "❌ 서버 연결 실패: ${e.message}")
             }
         }
     }
 
-    // 시스템 신호를 직접 수신하는 부분 추가
+    // 시스템 신호를 직접 수신하는 부분
     override fun onReceive(context: Context, intent: Intent) {
-        //Log.d("WIDGET_DEBUG", "신호 수신: ${intent.action}")
-        android.util.Log.d("WIDGET_DEBUG", "신호 수신: ${intent.action}")
+        // 시스템 로그 기록
+        android.util.Log.d("WIDGET_DEBUG", "📢 신호 수신: ${intent.action}")
 
         super.onReceive(context, intent)
 
-        // intent.action이 null일 수 있으므로 안전하게 체크
         val action = intent.action
-
-        // Intent.ACTION_TIME_SET의 실제 문자열 값은 "android.intent.action.TIME_SET" 입니다.
         if (action == "android.intent.action.DATE_CHANGED" ||
             action == "android.intent.action.TIMEZONE_CHANGED" ||
             action == "android.intent.action.TIME_SET" ||
-            action == "android.intent.action.BOOT_COMPLETED"
+            action == "android.intent.action.BOOT_COMPLETED" ||
+            action == "android.appwidget.action.APPWIDGET_UPDATE" // Flutter에서 보낸 업데이트 신호 포함
         ) {
-
-            // 재부팅이나 날짜 변경 시 서버에서 최신 상태를 한 번 긁어옴
-            //fetchServerData(context)
             val appWidgetManager = AppWidgetManager.getInstance(context)
-
-            // 본인 위젯 클래스 명칭(HomeWidgetProvider)을 정확히 입력
             val componentName = ComponentName(context, HomeWidgetProvider::class.java)
             val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
+
+            // 신호 수신 시 UI 즉시 갱신
             onUpdate(context, appWidgetManager, appWidgetIds)
-
-
         }
     }
 
@@ -90,25 +82,28 @@ class HomeWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        // 1. 현재 실제 오늘 날짜 계산
+        // 1. 현재 실제 오늘 날짜 계산 (비교용)
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         val today = sdf.format(Date())
+
+        // 2. Flutter 'home_widget' 패키지가 사용하는 기본 저장소 로드
+        val prefs = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
 
         for (appWidgetId in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.home_widget_layout)
 
-            // 2. SharedPreferences 로드 (home_widget 패키지 기본 저장소)
-            val prefs = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
+            // 3. Flutter에서 넘겨준 값들 읽기 (null 방지)
+            val lastUpdateDate = prefs.getString("last_update_date", "") ?: ""
+            val medTime = prefs.getString("med_time", "") ?: ""
 
-            // Flutter에서 넘겨준 값들 읽기
-            val lastUpdateDate = prefs.getString("last_update_date", "") // 예: "2024-05-20"
-            val medTime = prefs.getString("med_time", "") ?: "" // 예: "14:30" 또는 ""
+            // 디버깅용 로그: 실제 어떤 값이 들어오는지 Logcat에서 확인 가능
+            android.util.Log.d("WIDGET_DEBUG", "📊 데이터 확인 [오늘: $today / 저장날짜: $lastUpdateDate / 시간: $medTime]")
 
             val displayTime: String
             val isDone: Boolean
 
-            // 3. 핵심 로직: 저장된 날짜가 오늘과 일치하고, 복용 시간 데이터가 있는가?
-            if (lastUpdateDate == today && medTime.isNotEmpty()) {
+            // 4. 핵심 로직: 저장된 날짜가 실제 오늘과 일치하고, 시간 데이터가 있는가?
+            if (lastUpdateDate == today && medTime.isNotEmpty() && medTime != "--:--") {
                 // 오늘 복용 완료한 상태
                 displayTime = "${medTime}에 비타민\n복용 완료!"
                 isDone = true
@@ -118,20 +113,20 @@ class HomeWidgetProvider : AppWidgetProvider() {
                 isDone = false
             }
 
-            // 4. UI 업데이트
+            // 5. UI 업데이트
             views.setTextViewText(R.id.med_time, displayTime)
 
             if (isDone) {
-                // 완료 상태 UI
+                // 완료 상태 UI (회색 배경 또는 체크 아이콘 등 설정 가능)
                 views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_done)
                 views.setTextColor(R.id.med_time, Color.parseColor("#BDBDBD"))
             } else {
-                // 미복용 상태 UI (강조)
+                // 미복용 상태 UI (강조 배경)
                 views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_alert)
                 views.setTextColor(R.id.med_time, Color.WHITE)
             }
 
-            // 5. 클릭 시 앱 실행 설정
+            // 6. 클릭 시 앱 메인 화면(MainActivity) 실행 설정
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -141,10 +136,8 @@ class HomeWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
-            // 6. 위젯 갱신 적용
+            // 7. 위젯 매니저에 갱신 결과 반영
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
-
     }
-
 }

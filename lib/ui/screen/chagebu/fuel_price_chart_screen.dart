@@ -40,6 +40,7 @@ class _FuelPriceChartScreenState extends State<FuelPriceChartScreen>
     //final box = Hive.box('settings');
     //final String email = box.get('user_email', defaultValue: "");   //coxycat@naver.com
     final String email = (gv.email == "cargotmon@gmail.com") ? "coxycat@naver.com" : gv.email;
+    //final String email = gv.email;
 
 
     // [수정] GET 파라미터로 user_id 전달

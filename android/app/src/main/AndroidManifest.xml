@@ -2,6 +2,21 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- 1. 스마트폰 상단바에 알림을 띄우는 권한 (Android 13 이상 필수) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <!-- 2. 지정한 정각 시간에 알람을 정확히 울리기 위한 권한 (필수) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+
+    <uses-permission android:name="android.permission.VIBRATE"/>
+
+    <!-- 3. 스마트폰이 꺼졌다 켜져도 알람 예약을 복구하기 위한 권한 (선택) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+
+    <!-- 알림 터치 시 앱을 즉시 전체 화면으로 띄우기 위한 필수 권한 -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+
     <application
         android:label="etc"
         android:name="${applicationName}"
@@ -57,6 +72,13 @@
                 android:resource="@xml/home_widget_provider" />
         </receiver>
 
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="false"/>
+
+        <receiver
+            android:name=".DailyBatchReceiver"
+            android:exported="false" />
 
     </application>
     <!-- Required to query activities that can process text, see:

@@ -4,7 +4,7 @@ import 'package:etc/server/control/database_helper.dart'; // 본인의 DatabaseH
 
 class TileSettingsManager {
   static const List<String> allTileIds = [
-    "weather", "emotion", "med1", "med2", "med3", "chagebu", "money", "habit"
+    "weather", "emotion", "med1", "med2", "med3", "chagebu", "chagebu_local", "money", "habit", "exchange", "timetable"
   ];
 
   static const String _storageKey = "enabled_dashboard_tiles";

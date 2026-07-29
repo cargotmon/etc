@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+//import 'package:etc/core/gv.dart';
 
 IconData getWeatherIcon(String weatherText) {
   if (weatherText.contains('비') || weatherText.contains('흐림')) {
@@ -72,7 +73,7 @@ class DailyLogListArea extends StatelessWidget {
 
   // 메뉴 아이템 정의 (나중에 이름도 넣으면 좋겠죠?)
   final List<String> menuNames = const [
-    "지출이력", "단어장", "갤러리", "연비", "운동",
+    "월별지출", "단어장", "갤러리", "연비", "운동",
     "물건들", "프로젝트 지도", "검색", "설정", "정보"
   ];
 

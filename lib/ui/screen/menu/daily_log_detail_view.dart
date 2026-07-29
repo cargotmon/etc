@@ -1,7 +1,11 @@
+import 'package:etc/ui/screen/about/AppInfo.dart';
 import 'package:etc/ui/screen/chagebu/car_efficiency_view.dart';
 import 'package:etc/ui/screen/items/item_list_screen.dart';
+import 'package:etc/ui/screen/money/money_month.dart';
 import 'package:etc/ui/screen/verbs/verb_study_view.dart';
 import 'package:flutter/material.dart';
+import 'package:etc/core/gv.dart';
+
 //import 'package:dlog/money/money_dal_view.dart';
 //import '../ui/screens/verbs/verb_study_view.dart';
 //import 'package:dlog/ui/screens/chagebu/car_efficiency_view.dart';
@@ -20,12 +24,14 @@ class DailyLogDetailArea extends StatelessWidget {
   // 1. 클래스 내부 위젯 결정 함수
   Widget _getMenuWidget(int index) {
     switch (index) {
-      //case 0: return const MoneyDalView();
+      case 0: return MoneyMonthPage(userId: gv.userId,);
       case 1: return const VerbStudyView();
       case 2: return const Center(child: Text("갤러리 준비 중..."));
       case 3: return const CarEfficiencyView();
       case 5: return const ItemListScreen();
-      default: return Center(child: Text("$index번 상세 내용... 🚧"));
+      case 6: return const ItemListScreen();
+      case 9: return const AppInfoPage_ETC();
+      default: return Center(child: Text("$index번 공사중 추후 개발... 🚧"));
     }
   }
 

@@ -1,6 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:uuid/uuid.dart';
+import 'package:flutter/foundation.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -8,11 +10,30 @@ class DatabaseHelper {
   DatabaseHelper._init();
 
   Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDB('etc.db');
+    //print("📦 database getter 호출");
+
+    // if (_database != null) {
+    //   //print("📦 기존 Database 반환");
+    //   return _database!;
+    // }
+    if (_database == null) {
+      print("📦 DB Open 시작");
+      _database = await _initDB('etc.db');
+      print("📦 DB Open 완료");
+
+      print("📦 kDebugMode = $kDebugMode");
+      //kDebugMode     // flutter run (디버그)
+      //kProfileMode   // profile
+      //kReleaseMode   // flutter build apk (릴리즈)
+      if (kDebugMode) {
+        await _patchDB(_database!);
+      }
+    }
+
     return _database!;
   }
 
+  // 초기화.
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
@@ -23,11 +44,180 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 4,
       onCreate: _createDB,
+      onUpgrade: _upgradeDB,
     );
   }
 
+  // 개발에서만 사용함. uuid는 버전 4에 잘 올려놓토록 한다.
+  // 거의 개발용임...
+  static const schemaPatchVersion  = "202607291320";
+  Future<void> _patchDB(Database db) async {
+    print('🔧 Patch DB');
+
+    // 패치 버전 확인
+    final rs = await db.query(
+      'app_settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['schema_patch'],
+      limit: 1,
+    );
+
+    // 이미 동일한 패치가 적용되어 있으면 종료
+    if (rs.isNotEmpty && rs.first['value'] == schemaPatchVersion ) {
+      print('✅ Patch Skip ($schemaPatchVersion )');
+      return;
+    }
+
+    final cols = await db.rawQuery("PRAGMA table_info(chagebu)");
+
+    bool has(String name) =>
+        cols.any((e) => e['name'] == name);
+
+    if (!has('uuid')) {
+      await db.execute("ALTER TABLE chagebu ADD COLUMN uuid TEXT");
+      print(' + uuid');
+    }
+
+    // 패치 버전 저장
+    await db.insert(
+      'app_settings',
+      {
+        'key': 'schema_patch',
+        'value': schemaPatchVersion,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    print('✅ Patch Complete ($schemaPatchVersion)');
+
+  }
+
+
+  Future<void> _upgradeDB(
+      Database db,
+      int oldVersion,
+      int newVersion
+      ) async {
+
+    debugPrint(
+        "DB Upgrade $oldVersion -> $newVersion"
+    );
+
+    //
+    if(oldVersion < 2) {
+      await db.execute('''
+        CREATE TABLE time_table (
+          sn INTEGER PRIMARY KEY AUTOINCREMENT,
+          uuid TEXT NOT NULL UNIQUE,
+          userid TEXT NOT NULL,
+          time TEXT NOT NULL,
+          title TEXT NOT NULL,
+          memo TEXT,
+  
+          mon INTEGER DEFAULT 1,
+          tue INTEGER DEFAULT 1,
+          wed INTEGER DEFAULT 1,
+          thu INTEGER DEFAULT 1,
+          fri INTEGER DEFAULT 1,
+          sat INTEGER DEFAULT 1,
+          sun INTEGER DEFAULT 1,
+  
+          alarm_yn INTEGER DEFAULT 1,
+  
+          sort_order INTEGER DEFAULT 0,
+          create_dttm TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  
+        )
+      ''');
+    }
+
+    //
+    if(oldVersion < 3) {
+      // 하루일과 실행 기록
+      await db.execute('''
+        CREATE TABLE time_table_logs (
+          sn INTEGER PRIMARY KEY AUTOINCREMENT,
+          uuid TEXT NOT NULL,
+          userid TEXT NOT NULL,
+          execute_date TEXT NOT NULL,
+          status INTEGER DEFAULT 0,
+          done_dttm TEXT,
+          create_dttm TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      ''');
+    }
+
+    // ============================
+    // v4 : 차계부
+    // ============================
+    if (oldVersion < 4) {
+      // 혹시 만들다 실패했을 경우를 대비
+      await db.execute('DROP TABLE IF EXISTS chagebu');
+
+      await db.execute('''
+        CREATE TABLE chagebu (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          
+          uuid TEXT NOT NULL UNIQUE,
+          
+          user_id TEXT,
+          user_email NOT NULL,
+          car_nm TEXT NOT NULL,
+    
+          dt TEXT,
+          dttm TEXT NOT NULL,
+    
+          div TEXT NOT NULL,
+          div2 TEXT,
+    
+          unit_price INTEGER DEFAULT 0,
+          price INTEGER DEFAULT 0,
+    
+          km REAL DEFAULT 0,
+    
+          loc TEXT,
+          remk TEXT,
+          
+          sync_yn TEXT NOT NULL DEFAULT 'N',
+          sync_dt TEXT,
+    
+          update_dt TEXT,
+          create_dt TEXT
+        )
+      ''');
+
+          // 조회용 인덱스
+          await db.execute(
+              'CREATE INDEX idx_chagebu_dt ON chagebu(dt)'
+          );
+
+          await db.execute(
+              'CREATE INDEX idx_chagebu_car ON chagebu(car_nm)'
+          );
+
+          await db.execute(
+              'CREATE INDEX idx_chagebu_email ON chagebu(user_email)'
+          );
+
+          // 기존 MariaDB PK와 동일한 중복 방지
+          await db.execute('''
+            CREATE UNIQUE INDEX idx_chagebu_unique
+            ON chagebu(
+              user_email,
+              car_nm,
+              dttm,
+              div
+            )
+          ''');
+        }
+
+  }
+
+
+  //
   Future _createDB(Database db, int version) async {
     // ⭐ [추가] Hive 대체용 설정 테이블
     await db.execute('''
@@ -133,6 +323,9 @@ class DatabaseHelper {
       'del_yn': 'N',
       'sync_yn': 'N'
     });
+
+
+
   }
   // del_yn TEXT DEFAULT 'N',
 
@@ -328,5 +521,221 @@ class DatabaseHelper {
     final db = await instance.database;
     return await db.query('loc', where: "del_yn = 'N'");
   }
+
+
+  // 타입테이블 관련.
+  // 시간표 전체 조회
+  Future<List<Map<String, dynamic>>> getTimeTables() async {
+    final db = await instance.database;
+
+    return await db.query(
+      'time_table',
+      orderBy: 'time ASC',
+    );
+  }
+
+  // 시간표추가
+  // 시간표 추가
+  Future<int> insertTimeTable(
+      Map<String, dynamic> data,
+      ) async {
+
+    final db = await instance.database;
+
+    return await db.insert(
+      'time_table',
+      data,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+  // 시간표 수정
+  Future<int> updateTimeTable(
+      Map<String, dynamic> data,
+      ) async {
+
+    final db = await instance.database;
+
+    return await db.update(
+      'time_table',
+      data,
+      where: 'sn = ?',
+      whereArgs: [
+        data['sn']
+      ],
+    );
+  }
+
+  // 시간표 삭제
+  Future<int> deleteTimeTable(int sn) async {
+
+    final db = await instance.database;
+
+    return await db.delete(
+      'time_table',
+      where: 'sn = ?',
+      whereArgs: [sn],
+    );
+  }
+
+  // 알람 호출용.
+  Future<List<Map<String, dynamic>>> getAlarmTimeTables() async {
+    final db = await instance.database;
+
+    return await db.query(
+      'time_table',
+      where: 'alarm_yn = ?',
+      whereArgs: [1],
+    );
+
+  }
+
+  // 알람 활성화/비활성화.
+  Future<void> updateAlarmStatus(int id, bool isEnabled) async {
+    final db = await instance.database; // 사용 중인 DB 인스턴스
+    await db.update(
+      'time_table',
+      {'is_enabled': isEnabled ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+
+  // 타임테이블 시간표에 수행이력 남기기 위함. 하루에 두번 이상 못남기도록 함.
+  Future<void> insertTimeTableLog(
+      Map<String,dynamic> data
+      ) async {
+
+    final db = await database;
+
+    await db.insert(
+      'time_table_logs',
+      data,
+      conflictAlgorithm:
+      ConflictAlgorithm.ignore,
+    );
+
+  }
+
+
+  Future<List<Map<String,dynamic>>> getTimeTableLogs(
+      String date,
+      String userid
+      ) async {
+
+    final db = await instance.database;
+
+
+    final sql = '''
+SELECT
+    t.uuid,
+    t.title,
+    t.time,
+    t.memo,
+    IFNULL(l.status,0) AS status,
+    l.done_dttm,
+    l.execute_date
+FROM time_table t
+LEFT JOIN (
+    SELECT
+        uuid,
+        status,
+        done_dttm,
+        execute_date,
+        ROW_NUMBER() OVER(
+            PARTITION BY uuid
+            ORDER BY done_dttm DESC
+        ) AS rn
+    FROM time_table_logs
+    WHERE execute_date = ?
+) l
+ON t.uuid = l.uuid
+AND l.rn = 1
+WHERE t.userid = ?
+ORDER BY t.time
+''';
+
+
+    debugPrint("========== SQL ==========");
+    debugPrint(sql);
+    debugPrint("date = $date");
+    debugPrint("userid = $userid");
+    debugPrint("=========================");
+
+
+
+    final result = await db.rawQuery(
+      sql,
+      [
+        date,
+        userid,
+      ],
+    );
+
+
+    debugPrint("조회 건수 = ${result.length}");
+
+    for(final row in result){
+      debugPrint(
+          "${row['title']} / status=${row['status']} / done=${row['done_dttm']}"
+      );
+    }
+
+
+    return result;
+
+  }
+
+
+  Future<List<Map<String,dynamic>>> getTimeTableLogs_BACKUP(
+      String userid
+      ) async {
+
+    final db = await database;
+
+
+    return await db.rawQuery('''
+
+    SELECT
+    t.uuid,
+    t.title,
+    t.time,
+    t.memo,
+
+    l.uuid AS log_uuid,
+    l.execute_date,
+    l.status,
+    l.done_dttm
+
+FROM time_table t
+
+LEFT JOIN time_table_logs l
+ON t.uuid = l.uuid
+
+WHERE t.userid = ?
+
+ORDER BY t.time
+
+
+  ''', [
+
+      userid,
+
+    ]);
+
+
+  }
+
+
+  // 클로징.
+  Future<void> close() async {
+    final db = _database;
+    if (db != null) {
+      await db.close();
+      _database = null;
+    }
+  }
+
+
 
 }

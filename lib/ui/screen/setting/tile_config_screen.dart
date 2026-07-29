@@ -97,10 +97,12 @@ class _TileConfigScreenState extends State<TileConfigScreen> {
       case "med1": return "아침 약";
       case "med2": return "점심 약";
       case "med3": return "저녁 약";
-      case "chagebu": return "차계부";
+      case "chagebu": return "차계부db";
+      case "chagebu_local": return "차계부";
       case "money": return "지출 관리";
       //case "memo": return "오늘의 메모";
       case "habit": return "물건 관리";
+      case "timetable": return "루틴";
       default: return id;
     }
   }

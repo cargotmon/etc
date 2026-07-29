@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:etc/server/control/database_helper.dart';
 import 'package:uuid/uuid.dart';
+// ⭐ 공용 젤리 래퍼 임포트
+import 'package:etc/core/tangle_wrapper.dart';
 
 class MoodBox extends StatefulWidget {
   final String userId;
@@ -45,20 +47,15 @@ class _MoodBoxState extends State<MoodBox> {
         whereArgs: [widget.userId, widget.date],
       );
 
-      if (result.isNotEmpty) {
+      if (mounted) {
         setState(() {
-          mood = result.first["mood"]?.toString() ?? "";
-          isLoading = false;
-        });
-      } else {
-        setState(() {
-          mood = "";
+          mood = result.isNotEmpty ? (result.first["mood"]?.toString() ?? "") : "";
           isLoading = false;
         });
       }
     } catch (e) {
       debugPrint("❌ [MoodBox] 조회 에러: $e");
-      setState(() => isLoading = false);
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
@@ -128,15 +125,14 @@ class _MoodBoxState extends State<MoodBox> {
 
   @override
   Widget build(BuildContext context) {
-    // ⭐ 데이터 유무에 따른 색상 로직 적용
     final bool hasValue = mood.isNotEmpty;
     final Color activeColor = hasValue ? Colors.pinkAccent : Colors.grey;
 
-    return GestureDetector(
+    // ⭐ GestureDetector를 제거하고 TangleWrapper로 감싸서 공통 애니메이션 적용
+    return TangleWrapper(
       onTap: showEditDialog,
       child: Container(
         decoration: BoxDecoration(
-          // 배경: 값이 있으면 핑크빛, 없으면 아주 연한 회색
           color: activeColor.withOpacity(hasValue ? 0.15 : 0.05),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
@@ -150,7 +146,7 @@ class _MoodBoxState extends State<MoodBox> {
           children: [
             Icon(
                 getMoodIcon(mood),
-                color: activeColor, // 아이콘도 유무에 따라 색상 변경
+                color: activeColor,
                 size: 28
             ),
             const SizedBox(height: 6),
@@ -164,6 +160,9 @@ class _MoodBoxState extends State<MoodBox> {
             const SizedBox(height: 2),
             Text(
               mood.isEmpty ? "입력필요" : mood,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                   color: hasValue ? activeColor : Colors.white24,
                   fontSize: 14,

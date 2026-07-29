@@ -36,7 +36,7 @@ class _CommonWebViewState extends State<CommonWebView> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
-        backgroundColor: Colors.teal, // 아까 쓰시던 색상
+        backgroundColor: Colors.blueGrey, // 아까 쓰시던 색상
         foregroundColor: Colors.white,
       ),
       body: WebViewWidget(controller: _controller),
