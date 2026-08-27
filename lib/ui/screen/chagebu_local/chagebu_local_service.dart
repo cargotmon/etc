@@ -12,14 +12,38 @@ class ChagebuLocalService {
 
       final Database db = await DatabaseHelper.instance.database;
 
+      // 추후 추가 할 녀석들.
+      //Map<String, double> tireMap;
+      //Map<String, double> brakeMap;
+      //Map<String, double> chainMap;
+
+      // 오일교환 조회.
+      final oilRows = await db.rawQuery('''
+      SELECT
+          car_nm,
+          MAX(km) AS last_oil_km
+      FROM chagebu
+      WHERE user_email=?
+        AND div2='엔진오일'
+      GROUP BY car_nm
+      ''', [email]);
+
+      final Map<String, double> oilMap = {};
+
+      for (final row in oilRows) {
+        oilMap[row['car_nm'].toString()] =
+            (row['last_oil_km'] as num).toDouble();
+      }
+
+
       final List<Map<String, dynamic>> rows =
       await db.query(
         'chagebu',
         where: 'user_email = ?',
         whereArgs: [email],
-        orderBy: 'car_nm ASC, dttm DESC',
+        //orderBy: 'car_nm ASC, dttm ASC',    // DESC
+        orderBy: 'car_nm ASC, km ASC, dttm ASC',
       );
-
 
       Map<String,double> previousKm = {};
 
@@ -111,8 +135,8 @@ class ChagebuLocalService {
 
 
           // 정비용
-          'last_oil_km': 0,
-
+          //'last_oil_km': 0,
+          'last_oil_km': oilMap[car] ?? 0,
 
           'loc': row['loc'],
           'remk': row['remk'],
@@ -161,7 +185,10 @@ class ChagebuLocalService {
         }
       }
 
-      return result;
+      // 데이터 뒤집기. 계산후에..
+      result = result.reversed.toList();
+
+
 
 
       return result;
@@ -190,6 +217,33 @@ class ChagebuLocalService {
 
       final Database db = await DatabaseHelper.instance.database;
 
+      // div2에 따라 div 자동 결정
+      final String div2 = data['div2']?.toString() ?? '일반유';
+
+      const maintenanceTypes = {
+        '엔진오일',
+        '미션오일',
+        '브레이크오일',
+        '냉각수',
+        '타이어',
+        '에어필터',
+        '오일필터',
+        '플러그',
+        '배터리',
+        '기타정비',
+      };
+
+      // final String div = switch (div2) {
+      //   '엔진오일' ||
+      //   '미션오일' ||
+      //   '브레이크오일' ||
+      //   '냉각수' ||
+      //   '타이어' ||
+      //   '기타정비'
+      //   => '정비',
+      //   _ => '주유',
+      // };
+      final String div = maintenanceTypes.contains(div2) ? '정비' : '주유';
 
 
       await db.insert(
@@ -226,12 +280,12 @@ class ChagebuLocalService {
           data['dttm'],
 
 
-          'div':
-          data['div'] ?? '주유',
+          'div': div,
+          //data['div'] ?? '주유',
 
 
-          'div2':
-          data['div2'],
+          'div2': div2,
+          //data['div2'],
 
 
           'unit_price':
@@ -289,9 +343,6 @@ class ChagebuLocalService {
   }
 
 
-
-
-
   /// 삭제
   Future<bool> deleteChagebu(
       Map<String,dynamic> data) async {
@@ -301,44 +352,109 @@ class ChagebuLocalService {
 
       final Database db = await DatabaseHelper.instance.database;
 
+      return await db.transaction((txn) async {
 
 
-      final count =
-      await db.delete(
-        'chagebu',
+        // 1. 삭제 Sync 용 버퍼 저장
+        await txn.insert(
+          'chagebu_delete_queue',
+          {
 
-        where:
-        '''
+            'uuid':
+            data['uuid'],
+
+            'user_email':
+            data['userid'],
+
+            'car_nm':
+            data['car_nm'],
+
+            'dttm':
+            data['dttm'],
+
+            'div':
+            data['div'] ?? '주유',
+
+            'delete_dt':
+            DateTime.now()
+                .toIso8601String(),
+
+            'sync_yn':
+            'N',
+
+          },
+
+        );
+        // 2. 실제 로컬 데이터 삭제
+        final count =
+        await txn.delete(
+          'chagebu',
+
+          where:
+          '''
         user_email = ?
         AND car_nm = ?
         AND dttm = ?
         ''',
 
-        whereArgs: [
+          whereArgs: [
 
-          data['userid'],
+            data['userid'],
 
-          data['car_nm'],
+            data['car_nm'],
 
-          data['dttm'],
+            data['dttm'],
 
-        ],
+          ],
 
-      );
+        );
+        return count > 0;
 
-
-      return count > 0;
-
+      });
 
     } catch(e) {
-
-      print("❌ Local 삭제 오류 : $e");
-
+      print( "❌ Local 삭제 오류 : $e");
       return false;
 
     }
 
-  }
+  //     final count =
+  //     await db.delete(
+  //       'chagebu',
+  //
+  //       where:
+  //       '''
+  //       user_email = ?
+  //       AND car_nm = ?
+  //       AND dttm = ?
+  //       ''',
+  //
+  //       whereArgs: [
+  //
+  //         data['userid'],
+  //
+  //         data['car_nm'],
+  //
+  //         data['dttm'],
+  //
+  //       ],
+  //
+  //     );
+  //
+  //
+  //     return count > 0;
+  //
+  //
+  //   } catch(e) {
+  //
+  //     print("❌ Local 삭제 오류 : $e");
+  //
+  //     return false;
+  //
+  //   }
+  //
 
+
+  }
 
 }

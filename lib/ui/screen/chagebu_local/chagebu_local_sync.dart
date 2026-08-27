@@ -13,15 +13,18 @@ class ChagebuSyncService {
 
   static const String _url = 'https://lsj.kr/nexa/get_chagebu_sync.php';
 
-  Future<bool> syncDownload(String email) async {
+  Future<bool> syncDownload(
+      String serverEmail,
+      String localEmail
+  ) async {
 
     try {
 
 
       final response = await http.get(
-        Uri.parse('$_url?userid=$email'),
+        Uri.parse('$_url?userid=$serverEmail'),
       ).timeout(
-        const Duration(seconds: 10),
+        const Duration(seconds: 40),
       );
 
 
@@ -77,8 +80,7 @@ class ChagebuSyncService {
         for(final item in rows) {
 
 
-          final map =
-          _convertLocalData(item);
+          final map = _convertLocalData(item, localEmail);
 
 
 
@@ -154,7 +156,8 @@ class ChagebuSyncService {
 
 
   Map<String,dynamic> _convertLocalData(
-      Map<String,dynamic> item) {
+      Map<String,dynamic> item,
+      String localEmail) {
 
 
     return {
@@ -168,7 +171,8 @@ class ChagebuSyncService {
       item['user_id'],
 
       'user_email':
-      item['user_id'],
+      localEmail,
+      //item['user_id'],
 
 
       'car_nm':
@@ -228,5 +232,388 @@ class ChagebuSyncService {
 
   }
 
+
+  /***
+   * 로컬에서 마리아 디비로 저장로직. 기존 세이브 로직 그대로 활용함.
+   * **/
+  static const String _saveUrl =
+      'https://lsj.kr/nexa/save_chagebu.php';
+
+
+  /// Local SQLite -> MariaDB 동기화
+  Future<bool> syncUpload(
+      String serverEmail,
+      String localEmail
+      ) async {
+
+    try {
+
+      final Database db =
+      await DatabaseHelper.instance.database;
+
+
+      // 미동기 데이터 조회
+      final List<Map<String,dynamic>> rows =
+      await db.query(
+        'chagebu',
+        where: 'user_email = ? AND sync_yn = ?',
+        whereArgs: [
+          localEmail,
+          'N'
+        ],
+        orderBy: 'dttm ASC',
+      );
+
+
+      if(rows.isEmpty){
+
+        print("✅ 업로드 할 데이터 없음");
+
+        return true;
+      }
+
+
+      print("🚀 업로드 대상 : ${rows.length}건");
+
+
+
+      int successCount = 0;
+
+
+
+      for(final item in rows){
+
+
+        // SQLite -> PHP 데이터 변환
+        final Map<String,dynamic> sendData = {
+
+          // PHP에서 explode('@') 처리
+          "userid":
+          item['user_email'],
+
+          "car_nm":
+          item['car_nm'],
+
+          "dttm":
+          item['dttm'],
+
+          "km":
+          item['km'] ?? 0,
+
+          "price":
+          item['price'] ?? 0,
+
+          "unit_price":
+          item['unit_price'] ?? 0,
+
+
+          "loc":
+          item['loc'] ?? '',
+
+          "remk":
+          item['remk'] ?? '',
+
+
+          // PHP에서 주유/정비 변환
+          "div2":
+          item['div2'] ?? '',
+
+        };
+
+
+
+        final bool result =
+        await _uploadOne(sendData);
+
+
+
+        if(result){
+
+
+          await db.update(
+            'chagebu',
+            {
+
+              "sync_yn":"Y",
+
+              "sync_dt":
+              DateTime.now()
+                  .toIso8601String(),
+
+            },
+
+            where:
+            "uuid = ?",
+
+            whereArgs:[
+              item['uuid']
+            ],
+
+          );
+
+
+          successCount++;
+
+        }
+
+        else {
+
+          print(
+              "❌ 업로드 실패 : ${item['uuid']}"
+          );
+
+        }
+
+
+      }
+
+
+
+      print(
+          "✅ 업로드 완료 $successCount / ${rows.length}"
+      );
+
+
+      return successCount == rows.length;
+
+
+    }
+    catch(e){
+
+      print(
+          "❌ Sync Upload 오류 : $e"
+      );
+
+      return false;
+
+    }
+
+  }
+
+
+
+  /// 단일 데이터 서버 저장
+  Future<bool> _uploadOne(
+      Map<String,dynamic> data
+      ) async {
+
+
+    try {
+
+      print("====== Upload Request ======");
+      print(jsonEncode(data));
+
+
+
+
+      final response =
+      await http.post(
+
+        Uri.parse(_saveUrl),
+
+        headers:{
+          "Content-Type":"application/json"
+        },
+
+        body:
+        jsonEncode(data),
+
+      )
+          .timeout(
+          const Duration(seconds:40)
+      );
+
+
+      print("====== Upload Response ======");
+      print(response.body);
+
+
+      if(response.statusCode != 200){
+
+        print(
+            "HTTP 오류 : ${response.statusCode}"
+        );
+
+        return false;
+
+      }
+
+
+
+      final Map<String,dynamic> json =
+      jsonDecode(
+          utf8.decode(response.bodyBytes)
+      );
+
+
+
+      if(json['ErrorCode']==0){
+
+        return true;
+
+      }
+
+
+      print(
+          "PHP 저장 실패 : ${json['ErrorMsg']}"
+      );
+
+
+      return false;
+
+
+
+    }
+    catch(e){
+
+      print(
+          "업로드 통신 오류 : $e"
+      );
+
+      return false;
+
+    }
+
+
+  }
+
+
+  static const String _deleteUrl =
+      'https://lsj.kr/nexa/delete_chagebu.php';
+
+
+  /// 삭제 버퍼 -> MariaDB 삭제
+  Future<bool> syncDelete(String email) async {
+
+    try {
+
+      final Database db =
+      await DatabaseHelper.instance.database;
+
+      final List<Map<String, dynamic>> rows =
+      await db.query(
+        'chagebu_delete_queue',
+        where: 'user_email = ? AND sync_yn = ?',
+        whereArgs: [
+          email,
+          'N',
+        ],
+        orderBy: 'delete_dt ASC',
+      );
+
+      if (rows.isEmpty) {
+        print("✅ 삭제 Sync 대상 없음");
+        return true;
+      }
+
+      print("🗑 삭제 Sync ${rows.length}건");
+
+      int successCount = 0;
+
+      for (final item in rows) {
+
+        final bool result =
+        await _deleteOne(item);
+
+        if (result) {
+
+          await db.update(
+            'chagebu_delete_queue',
+            {
+              'sync_yn': 'Y',
+            },
+            where: 'id = ?',
+            whereArgs: [
+              item['id'],
+            ],
+          );
+
+          successCount++;
+
+        } else {
+
+          print("❌ 삭제 실패 : ${item['car_nm']} ${item['dttm']}");
+
+        }
+
+      }
+
+      // 성공한 삭제 버퍼 정리
+      await db.delete(
+        'chagebu_delete_queue',
+        where: "sync_yn='Y'",
+      );
+
+      print("✅ 삭제 Sync 완료 : $successCount / ${rows.length}");
+
+      return successCount == rows.length;
+
+    } catch (e) {
+
+      print("❌ syncDelete 오류 : $e");
+
+      return false;
+
+    }
+
+  }
+
+
+
+  Future<bool> _deleteOne(
+      Map<String, dynamic> item) async {
+
+    try {
+
+      final response = await http.post(
+        Uri.parse(_deleteUrl),
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: jsonEncode({
+
+          "userid": item['user_email'],
+
+          "car_nm": item['car_nm'],
+
+          "dttm": item['dttm'],
+
+        }),
+      ).timeout(
+        const Duration(seconds: 20),
+      );
+
+      if (response.statusCode != 200) {
+
+        print("HTTP 삭제 오류 : ${response.statusCode}");
+
+        return false;
+
+      }
+
+      final Map<String, dynamic> json =
+      jsonDecode(
+        utf8.decode(response.bodyBytes),
+      );
+
+      if (json['ErrorCode'] == 0) {
+
+        return true;
+
+      }
+
+      print("PHP 삭제 실패 : ${json['ErrorMsg']}");
+
+      return false;
+
+    } catch (e) {
+
+      print("삭제 통신 오류 : $e");
+
+      return false;
+
+    }
+
+  }
 
 }

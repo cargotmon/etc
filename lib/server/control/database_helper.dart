@@ -44,7 +44,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -155,7 +155,7 @@ class DatabaseHelper {
     // ============================
     if (oldVersion < 4) {
       // 혹시 만들다 실패했을 경우를 대비
-      await db.execute('DROP TABLE IF EXISTS chagebu');
+      //await db.execute('DROP TABLE IF EXISTS chagebu');
 
       await db.execute('''
         CREATE TABLE chagebu (
@@ -212,9 +212,30 @@ class DatabaseHelper {
               div
             )
           ''');
-        }
+    }
+
+    // 델리트 버퍼
+    if (oldVersion < 5) {
+      // 혹시 만들다 실패했을 경우를 대비
+      //await db.execute('DROP TABLE IF EXISTS chagebu');
+
+      await db.execute('''
+        CREATE TABLE chagebu_delete_queue (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          uuid TEXT,
+          user_email TEXT NOT NULL,
+          car_nm TEXT NOT NULL,
+          dttm TEXT NOT NULL,
+          div TEXT NOT NULL,
+          delete_dt TEXT NOT NULL,
+          sync_yn TEXT NOT NULL DEFAULT 'N'
+        );
+      ''');
+
+    }
 
   }
+
 
 
   //

@@ -11,6 +11,9 @@ class gv {
   static bool doSaveServer = false;
   static bool doSaveLocal = true;
 
+  // 동기화 가능 여부.. 변수.
+  static bool get canSync => email == "cargotmon@gmail.com";
+
   // 앱 시작 시 호출
   static Future<void> loadSettingsFromDb() async {
     final List<Map<String, dynamic>> settings = await DatabaseHelper.instance.getAllSettings();

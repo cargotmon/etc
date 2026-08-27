@@ -1,8 +1,9 @@
+import 'package:etc/ui/screen/chagebu_local/chagebu_analytics_screen.dart';
 import 'package:etc/ui/screen/chagebu_local/chagebu_local_sync.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:etc/ui/screen/chagebu_local/chagebu_local_service.dart';
-import 'package:etc/ui/screen/chagebu/fuel_price_chart_screen.dart';
+//import 'package:etc/ui/screen/chagebu/fuel_price_chart_screen.dart';
 import 'package:etc/core/gv.dart';
 
 
@@ -19,6 +20,12 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
   final ChagebuLocalService _service = ChagebuLocalService();
 
   bool _isLoading = true;
+
+  final List<String> _defaultCars = [
+    'MINI',
+    'CT125',
+    'Lesley',
+  ];
 
   // 차량별로 그룹화된 데이터 저장용
   Map<String, List<Map<String, dynamic>>> _groupedData = {};
@@ -69,14 +76,40 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
       _selectedCar = _selectedCar ?? (_carList.isNotEmpty ? _carList[0] : null);
       _isLoading = false;
     });
+
+    if (grouped.isEmpty) {
+      grouped = {
+        'MINI': [],
+        'CT125': [],
+        'Lesley': [],
+      };
+    }
+
   }
 
   void _openEditDialog(Map<String, dynamic>? item) {
     // 💡 item이 있으면 수정, 없으면 추가!
     final bool isEdit = item != null;
 
+    String selectedDiv2 = item?['div2'] ?? '일반유';
+
+    const div2List = [
+      '주유',
+      '일반유',
+      '고급휘발유',
+      '경유',
+      'LPG',
+      '전기',
+      '엔진오일',
+      '미션오일',
+      '브레이크오일',
+      '냉각수',
+      '타이어',
+      '기타정비',
+    ];
+
     // 기본값 세팅 (수정일 경우 기존값, 추가일 경우 빈값)
-    TextEditingController div2 = TextEditingController(text: item?['div2']?.toString() ?? '');
+    //TextEditingController div2 = TextEditingController(text: item?['div2']?.toString() ?? '');
     TextEditingController kmController = TextEditingController(text: item?['total_km']?.toString() ?? '');
     TextEditingController priceController = TextEditingController(text: item?['price']?.toString() ?? '');
     TextEditingController unitController = TextEditingController(text: item?['unit_price']?.toString() ?? '');
@@ -86,183 +119,232 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
 
     String selectedCar = item?['car_nm'] ?? _selectedCar ?? 'MINI';
 
+    final cars = _carList.isEmpty
+        ? _defaultCars
+        : _carList;
+
+    //
+    print("div2 = [$selectedDiv2]");
+    print(div2List.contains(selectedDiv2));
+
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(isEdit ? "연비 기록 수정" : "새 주유 기록 추가"),
-        content: SingleChildScrollView(
-          child: Column(
-            children: [
-              // 차량 선택 (수정 시에는 변경 못하게 하거나 Dropdown으로)
-              DropdownButton<String>(
-                value: selectedCar,
-                items: _carList.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                onChanged: isEdit ? null : (val) => setState(() => selectedCar = val!),
+      builder: (context) =>
+          AlertDialog(
+            title: Text(isEdit ? "연비 기록 수정" : "새 주유 기록 추가"),
+            content: SingleChildScrollView(
+              child: Column(
+                children: [
+                  // 차량 선택 (수정 시에는 변경 못하게 하거나 Dropdown으로)
+                  DropdownButton<String>(
+                    value: selectedCar,
+                    //items: _carList.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                    items: cars.map(
+                          (c) =>
+                          DropdownMenuItem(
+                            value: c,
+                            child: Text(c),
+                          ),
+                    ).toList(),
+                    onChanged: isEdit ? null : (val) => setState(() => selectedCar = val!),
+                  ),
+                  // TextField(controller: div2,
+                  //     decoration: const InputDecoration(labelText: "구분"),
+                  //     keyboardType: TextInputType.text),
+                  DropdownButtonFormField<String>(
+                    value: selectedDiv2,
+                    decoration: const InputDecoration(
+                      labelText: "구분",
+                    ),
+                    items: div2List.map((e) {
+                      return DropdownMenuItem(
+                        value: e,
+                        child: Text(e),
+                      );
+                    }).toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        selectedDiv2 = v;
+                      }
+                    },
+                  ),
+                  TextField(controller: kmController,
+                      decoration: const InputDecoration(labelText: "현재 적산거리 (km)"),
+                      keyboardType: TextInputType.number),
+                  TextField(controller: priceController,
+                      decoration: const InputDecoration(labelText: "주유 금액 (원)"),
+                      keyboardType: TextInputType.number),
+                  TextField(controller: unitController,
+                      decoration: const InputDecoration(labelText: "리터당 단가 (원)"),
+                      keyboardType: TextInputType.number),
+                  TextField(controller: locController,
+                      decoration: const InputDecoration(labelText: "장소"),
+                      keyboardType: TextInputType.text),
+                  TextField(controller: remkController,
+                      decoration: const InputDecoration(labelText: "비고"),
+                      keyboardType: TextInputType.text),
+                ],
               ),
-              TextField(controller: div2, decoration: const InputDecoration(labelText: "구분"), keyboardType: TextInputType.text),
-              TextField(controller: kmController, decoration: const InputDecoration(labelText: "현재 적산거리 (km)"), keyboardType: TextInputType.number),
-              TextField(controller: priceController, decoration: const InputDecoration(labelText: "주유 금액 (원)"), keyboardType: TextInputType.number),
-              TextField(controller: unitController, decoration: const InputDecoration(labelText: "리터당 단가 (원)"), keyboardType: TextInputType.number),
-              TextField(controller: locController, decoration: const InputDecoration(labelText: "장소"), keyboardType: TextInputType.text),
-              TextField(controller: remkController, decoration: const InputDecoration(labelText: "비고"), keyboardType: TextInputType.text),
+            ),
+            actions: [
+              if (item != null) // 수정 모드일 때만 삭제 버튼 노출
+                TextButton(
+                  onPressed: () => _confirmDelete(item),
+                  child: const Text("삭제", style: TextStyle(color: Colors.redAccent)),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("취소"),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  // 1. 필수값 체크
+                  if (kmController.text.isEmpty || priceController.text.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text("주행거리와 금액은 필수입니다!"))
+                    );
+                    return;
+                  }
+
+                  //final box = Hive.box('settings');
+                  //final String _userEmail = box.get('user_email', defaultValue: "");
+                  //final String _userEmail = (gv.email == "cargotmon@gmail.com") ? "coxycat@naver.com" : gv.email;
+                  final String _userEmail = gv.email;
+
+                  print(">>>loc: " + locController.text);
+                  // 2. 데이터 준비
+                  final Map<String, dynamic> saveData = {
+                    "userid": _userEmail,
+                    "car_nm": selectedCar,
+                    "dttm": item?['dttm'] ?? DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now()),
+                    "km": double.tryParse(kmController.text) ?? 0,
+                    "price": int.tryParse(priceController.text) ?? 0,
+                    "unit_price": int.tryParse(unitController.text) ?? 0,
+                    "loc": locController.text,
+                    "remk": remkController.text,
+                    //"div2": div2.text,
+                    "div2": selectedDiv2, // 콤보로 변경.
+                  };
+
+                  // 3. 서비스 호출
+                  final bool success = await _service.saveChagebu(saveData);
+
+                  if (success) {
+                    if (!context.mounted) return;
+                    Navigator.pop(context); // 팝업 닫기
+
+                    _loadEfficiencyData(); // 새로고침
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text("차계부가 저장되었습니다! ⛽"))
+                    );
+                  } else {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text("저장 실패... 서버를 확인해주세요."))
+                    );
+                  }
+                }, // 👈 onPressed 종료
+                child: const Text("저장"), // 👈 child는 함수 밖에 있어야 함!
+              ),
             ],
           ),
-        ),
-        actions: [
-          if (item != null) // 수정 모드일 때만 삭제 버튼 노출
-            TextButton(
-              onPressed: () => _confirmDelete(item),
-              child: const Text("삭제", style: TextStyle(color: Colors.redAccent)),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("취소"),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              // 1. 필수값 체크
-              if (kmController.text.isEmpty || priceController.text.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("주행거리와 금액은 필수입니다!"))
-                );
-                return;
-              }
-
-              //final box = Hive.box('settings');
-              //final String _userEmail = box.get('user_email', defaultValue: "");
-              //final String _userEmail = (gv.email == "cargotmon@gmail.com") ? "coxycat@naver.com" : gv.email;
-              final String _userEmail = gv.email;
-
-              print(">>>loc: " + locController.text);
-              // 2. 데이터 준비
-              final Map<String, dynamic> saveData = {
-                "userid": _userEmail,
-                "car_nm": selectedCar,
-                "dttm": item?['dttm'] ?? DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now()),
-                "km": double.tryParse(kmController.text) ?? 0,
-                "price": int.tryParse(priceController.text) ?? 0,
-                "unit_price": int.tryParse(unitController.text) ?? 0,
-                "loc": locController.text,
-                "remk": remkController.text,
-                "div2": div2.text,
-              };
-
-              // 3. 서비스 호출
-              final bool success = await _service.saveChagebu(saveData);
-
-              if (success) {
-                if (!context.mounted) return;
-                Navigator.pop(context); // 팝업 닫기
-
-                _loadEfficiencyData(); // 새로고침
-                ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("차계부가 저장되었습니다! ⛽"))
-                );
-              } else {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("저장 실패... 서버를 확인해주세요."))
-                );
-              }
-            }, // 👈 onPressed 종료
-            child: const Text("저장"), // 👈 child는 함수 밖에 있어야 함!
-          ),
-        ],
-      ),
     );
   }
+
   // 삭제 확인 팝업 함수
   void _confirmDelete22(Map<String, dynamic> item) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text("데이터 삭제"),
-        content: const Text("이 주유 기록을 삭제할까요?\n연비 계산에 영향을 줄 수 있습니다."),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text("취소")),
-          TextButton(
-            onPressed: () async {
+      builder: (context) =>
+          AlertDialog(
+            title: const Text("데이터 삭제"),
+            content: const Text("이 주유 기록을 삭제할까요?\n연비 계산에 영향을 줄 수 있습니다."),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text("취소")),
+              TextButton(
+                onPressed: () async {
+                  //final box = Hive.box('settings');
+                  //final String _userEmail = box.get('user_email', defaultValue: "");
+                  //final String _userEmail = (gv.email == "cargotmon@gmail.com") ? "coxycat@naver.com" : gv.email;
+                  final String _userEmail = gv.email;
 
-              //final box = Hive.box('settings');
-              //final String _userEmail = box.get('user_email', defaultValue: "");
-              //final String _userEmail = (gv.email == "cargotmon@gmail.com") ? "coxycat@naver.com" : gv.email;
-              final String _userEmail = gv.email;
-
-              // 💡 2. 서비스 호출 (delete_chagebu.php)
-              final bool success = await _service.deleteChagebu({
-                "userid": _userEmail,
-                "car_nm": item['car_nm'],
-                "dttm": item['dttm'],
-              });
-              if (success) {
-                Navigator.pop(context); // 확인창 닫기
-                Navigator.pop(context); // 수정창 닫기
-                _loadEfficiencyData(); // 목록 새로고침
-              }
-            },
-            child: const Text("지우기", style: TextStyle(color: Colors.red)),
+                  // 💡 2. 서비스 호출 (delete_chagebu.php)
+                  final bool success = await _service.deleteChagebu({
+                    "userid": _userEmail,
+                    "car_nm": item['car_nm'],
+                    "dttm": item['dttm'],
+                  });
+                  if (success) {
+                    Navigator.pop(context); // 확인창 닫기
+                    Navigator.pop(context); // 수정창 닫기
+                    _loadEfficiencyData(); // 목록 새로고침
+                  }
+                },
+                child: const Text("지우기", style: TextStyle(color: Colors.red)),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
+
   void _confirmDelete(Map<String, dynamic> item) {
     showDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog( // 다이얼로그용 컨텍스트 구분
-        title: const Text("데이터 삭제"),
-        content: const Text("이 주유 기록을 삭제할까요?\n연비 계산에 영향을 줄 수 있습니다."),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text("취소")
+      builder: (dialogContext) =>
+          AlertDialog( // 다이얼로그용 컨텍스트 구분
+            title: const Text("데이터 삭제"),
+            content: const Text("이 주유 기록을 삭제할까요?\n연비 계산에 영향을 줄 수 있습니다."),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text("취소")
+              ),
+              TextButton(
+                onPressed: () async {
+                  // 1. 세팅값 로드
+                  //final box = Hive.box('settings');
+                  //final String userEmail = box.get('user_email', defaultValue: "");
+                  //final String userEmail = (gv.email == "cargotmon@gmail.com") ? "coxycat@naver.com" : gv.email;
+                  final String userEmail = gv.email;
+
+                  try {
+                    // 2. 서비스 호출 (성공/실패 여부를 기다림)
+                    final bool success = await _service.deleteChagebu({
+                      "userid": userEmail,
+                      "car_nm": item['car_nm'],
+                      "dttm": item['dttm'],
+                    }).timeout(const Duration(seconds: 5)); // 5초 타임아웃 추가
+
+                    if (success) {
+                      // 3. 빌드 컨텍스트가 여전히 유효한지 체크 (플러터 권장사항)
+                      if (!mounted) return;
+
+                      // 💡 다이얼로그 2개를 순차적으로 닫고 데이터 갱신
+                      Navigator.of(dialogContext).pop(); // 1. 확인 팝업 닫기
+                      Navigator.of(context).pop(); // 2. 수정 팝업 닫기
+
+                      _loadEfficiencyData(); // 🚀 목록 새로고침
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text("기록이 삭제되었습니다."))
+                      );
+                    } else {
+                      throw Exception("서버 응답 실패");
+                    }
+                  } catch (e) {
+                    // 에러 발생 시 로그 찍고 사용자에게 알림
+                    print("❌ 삭제 에러: $e");
+                    if (!mounted) return;
+                    Navigator.of(dialogContext).pop(); // 에러 나더라도 확인창은 닫아줌
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text("삭제 실패: $e"))
+                    );
+                  }
+                },
+                child: const Text("지우기", style: TextStyle(color: Colors.red)),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () async {
-              // 1. 세팅값 로드
-              //final box = Hive.box('settings');
-              //final String userEmail = box.get('user_email', defaultValue: "");
-              //final String userEmail = (gv.email == "cargotmon@gmail.com") ? "coxycat@naver.com" : gv.email;
-              final String userEmail = gv.email;
-
-              try {
-                // 2. 서비스 호출 (성공/실패 여부를 기다림)
-                final bool success = await _service.deleteChagebu({
-                  "userid": userEmail,
-                  "car_nm": item['car_nm'],
-                  "dttm": item['dttm'],
-                }).timeout(const Duration(seconds: 5)); // 5초 타임아웃 추가
-
-                if (success) {
-                  // 3. 빌드 컨텍스트가 여전히 유효한지 체크 (플러터 권장사항)
-                  if (!mounted) return;
-
-                  // 💡 다이얼로그 2개를 순차적으로 닫고 데이터 갱신
-                  Navigator.of(dialogContext).pop(); // 1. 확인 팝업 닫기
-                  Navigator.of(context).pop();      // 2. 수정 팝업 닫기
-
-                  _loadEfficiencyData(); // 🚀 목록 새로고침
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("기록이 삭제되었습니다."))
-                  );
-                } else {
-                  throw Exception("서버 응답 실패");
-                }
-              } catch (e) {
-                // 에러 발생 시 로그 찍고 사용자에게 알림
-                print("❌ 삭제 에러: $e");
-                if (!mounted) return;
-                Navigator.of(dialogContext).pop(); // 에러 나더라도 확인창은 닫아줌
-                ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("삭제 실패: $e"))
-                );
-              }
-            },
-            child: const Text("지우기", style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
     );
   }
 
@@ -282,7 +364,7 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
       return Scaffold(
         backgroundColor: Colors.black87,
         appBar: AppBar(
-          title: const Text("연비 대시보드"),
+          title: const Text("연비 대시보드 로컬용"),
           backgroundColor: Colors.transparent,
         ),
         floatingActionButton: FloatingActionButton(
@@ -320,18 +402,44 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
       //   ),
       // ),
       appBar: AppBar(
-        title: const Text('연비 대시보드'),
+        title: const Text('연비 대시보드 로컬용'),
         backgroundColor: Colors.transparent,
+
+        // actions: [
+        //   IconButton(
+        //     icon: const Icon(
+        //       Icons.sync,
+        //       color: Colors.tealAccent,
+        //     ),
+        //     tooltip: "서버 동기화",
+        //     onPressed: _confirmSync,
+        //   ),
+        // ],
         actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.sync,
-              color: Colors.tealAccent,
+          // canSync
+          //if (gv.email == "cargotmon@gmail.com")
+          if( gv.canSync )
+            IconButton(
+              icon: const Icon(
+                Icons.sync,
+                color: Colors.tealAccent,
+              ),
+              tooltip: "서버 동기화",
+              onPressed: _confirmSync,
             ),
-            tooltip: "서버 동기화",
-            onPressed: _confirmSync,
-          ),
         ],
+        // actions: gv.email == "cargotmon@gmail.com"
+        //     ? [
+        //   IconButton(
+        //     icon: const Icon(Icons.sync),
+        //     onPressed: _confirmSync,
+        //   ),
+        // ]
+
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(50),
+          child: _buildCarSelector(),
+        ),
       ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: Colors.teal,
@@ -451,10 +559,10 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
         totalEff += eff;
         count++;
       }
-      if(trip != null) {
+      if (trip != null) {
         tripKm += trip;
       }
-      if(unit_price != null) {
+      if (unit_price != null) {
         avgUnit += unit_price;
       }
     }
@@ -479,11 +587,11 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
                 onPressed: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (context) => const FuelPriceChartScreen()),
+                    MaterialPageRoute(builder: (context) => const ChagebuAnalyticsScreen()),
                   );
                 },
                 child: const Text("그래프", style: TextStyle(color: Colors.greenAccent
-                    , fontSize: 14) ),    //, fontWeight: FontWeight.normal
+                    , fontSize: 14)), //, fontWeight: FontWeight.normal
               ),
               const Text("마지막 적산거리", style: TextStyle(color: Colors.black54, fontSize: 18)),
               const Text("ㅋ", style: TextStyle(color: Colors.black54, fontSize: 14)),
@@ -529,14 +637,10 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
   }
 
 
-
-
-
   void _confirmSync() {
     showDialog(
       context: context,
       builder: (context) {
-
         return AlertDialog(
           title: const Text("데이터 동기화"),
           content: const Text(
@@ -556,18 +660,15 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
 
             ElevatedButton(
               onPressed: () async {
-
                 Navigator.pop(context);
 
                 await _syncData();
-
               },
               child: const Text("동기화"),
             ),
 
           ],
         );
-
       },
     );
   }
@@ -579,47 +680,86 @@ class _ChagebuLocalScreenState extends State<ChagebuLocalScreen> {
 
 
     try {
-
       final String email =
       (gv.email == "cargotmon@gmail.com")
           ? "coxycat@naver.com"
           : gv.email;
 
 
-      final bool result =
-      await ChagebuSyncService().syncDownload(email);
+      //final bool result =
+      //await ChagebuSyncService().syncDownload(email, gv.email);
 
-      if(!mounted) return;
+      final service = ChagebuSyncService();
+
+      // 1. 로컬 신규/수정 -> MariaDB
+      final bool upload =
+      await service.syncUpload(email,gv.email);
 
 
-      if(result){
+      if (!upload) {
+        throw Exception("업로드 실패");
+      }
 
+      // 2. 삭제 버퍼 -> MariaDB 삭제
+      final bool delete =
+      await service.syncDelete(gv.email);
+
+      if (!delete) {
+        throw Exception("삭제 Sync 실패");
+      }
+
+
+      // 3. MariaDB -> SQLite 다운로드
+      final bool download =
+      await service.syncDownload(
+          email,
+          gv.email
+      );
+
+      if (!mounted) return;
+
+      if (download) {
         ScaffoldMessenger.of(context)
             .showSnackBar(
           const SnackBar(
-            content: Text("동기화 완료되었습니다 ⛽"),
+            content:
+            Text("동기화 완료되었습니다 ⛽"),
           ),
         );
+
 
         await _loadEfficiencyData();
-
       }
       else {
-
         ScaffoldMessenger.of(context)
             .showSnackBar(
           const SnackBar(
-            content: Text("동기화 실패"),
+            content:
+            Text("다운로드 실패"),
           ),
         );
-
       }
-
-
-    } catch(e){
-
+    }
+    catch (e) {
       print("Sync Error : $e");
 
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          content:
+          Text("Sync 오류 : $e"),
+        ),
+      );
+    }
+    finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
 
   }
